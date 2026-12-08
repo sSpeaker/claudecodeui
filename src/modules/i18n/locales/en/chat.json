@@ -309,6 +309,10 @@
     "sendAnyway": {
       "label": "Send anyway",
       "description": "Send now; this stops the background work"
+    },
+    "steerBackground": {
+      "label": "Send now",
+      "description": "Send into this session; the background work keeps running"
     }
   },
   "shell": {
@@ -373,7 +377,9 @@
         "cancel": "Cancel",
         "queue": "Queue",
         "sendAnyway": "Send anyway",
-        "sideQuestion": "Side question"
+        "sideQuestion": "Side question",
+        "steer": "Send now",
+        "descriptionSteer": "Send now delivers the message into this session while the work keeps running. Send anyway starts a new turn instead, which stops that work; queue the message to send it when the work finishes."
       }
     },
     "controls": {

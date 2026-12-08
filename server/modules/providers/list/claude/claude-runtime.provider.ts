@@ -1300,15 +1300,21 @@ async function queryClaudeSDK(
   // Delivers a message into this run while its turn is going. Priority `next`
   // makes the CLI read it at the next tool-call boundary, without stopping the
   // turn; a turn that ends before one runs it as a follow-up turn instead.
-  // Refused once the turn has been reported complete: the client then sends
-  // it as an ordinary new turn.
+  //
+  // A turn that was already reported complete can still take the message when
+  // the process is held open for background work: the CLI runs it as a
+  // follow-up turn in the same process, so the work survives — a new ordinary
+  // turn would supersede the held process and kill it. Refused only when the
+  // turn is complete and nothing holds the process: the client then sends the
+  // message as an ordinary new turn.
   const steerIntoTurn: SteerInput = async ({ command: steerCommand, images, files, messageId }) => {
-    if (turnCompleteSent) {
+    const intoHeldRun = () => turnCompleteSent && heldForBackgroundWork;
+    if (turnCompleteSent && !intoHeldRun()) {
       return false;
     }
     const [steerMessage] = await buildPromptMessages(steerCommand, images, files, options.cwd);
     // Reading attachments takes a moment; the turn may have ended meanwhile.
-    if (turnCompleteSent || !steerMessage) {
+    if (!steerMessage || (turnCompleteSent && !intoHeldRun())) {
       return false;
     }
     pendingSteerIds.add(messageId);
@@ -1317,6 +1323,16 @@ async function queryClaudeSDK(
     if (!pushed) {
       pendingSteerIds.delete(messageId);
       steeredMessageIds.delete(messageId);
+      return false;
+    }
+    if (turnCompleteSent) {
+      // The message starts a follow-up turn in the held process. Its `result`
+      // must be reported to the client as a fresh `complete`, and the hold
+      // for the original background work must survive that turn's own
+      // settling, which recomputes it from this flag.
+      turnCompleteSent = false;
+      backgroundWorkPending = true;
+      scheduleRelease();
     }
     return pushed;
   };

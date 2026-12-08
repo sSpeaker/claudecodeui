@@ -351,6 +351,7 @@ export default function ChatComposer({
       <BackgroundSendDialog
         prompt={backgroundSendPrompt}
         supportsSideQuestions={supportsSideQuestions}
+        supportsSteering={supportsSteering}
         hasText={Boolean(input.trim())}
         onResolve={onResolveBackgroundSendPrompt}
       />

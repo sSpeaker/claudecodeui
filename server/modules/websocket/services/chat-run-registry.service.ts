@@ -280,6 +280,23 @@ export const chatRunRegistry = {
     return run;
   },
 
+  /**
+   * Flips a completed run back to `running` for a follow-up turn delivered
+   * into its still-held process (steering over background work). The run is
+   * retained during the hold (see `retainCompletedRun`), its writer keeps
+   * streaming, and the follow-up turn ends with its own `complete`, which
+   * needs the run out of `completed` to pass the exactly-one-complete gate.
+   */
+  reopenRun(appSessionId: string): boolean {
+    const run = runs.get(appSessionId);
+    if (!run || run.status !== 'completed') {
+      return false;
+    }
+    run.status = 'running';
+    run.completedAt = null;
+    return true;
+  },
+
   getRun(appSessionId: string): ChatRun | undefined {
     return runs.get(appSessionId);
   },

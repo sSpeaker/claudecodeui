@@ -33,7 +33,7 @@ type SteerCall = { provider: string; sessionId: string; command: string; options
  * `running` decides whether the session has a chat run in progress.
  */
 async function withGateway(
-  { accepts, running }: { accepts: boolean; running: boolean },
+  { accepts, running, background = false }: { accepts: boolean; running: boolean; background?: boolean },
   runTest: (context: { socket: ReturnType<typeof createFakeSocket>; steers: SteerCall[] }) => Promise<void>,
 ): Promise<void> {
   const previousDatabasePath = process.env.DATABASE_PATH;
@@ -64,6 +64,7 @@ async function withGateway(
       {
         runtime: {
           hasRuntime: () => true,
+          hasBackgroundWork: () => background,
           steer: async (provider: string, sessionId: string, command: string, options: AnyRecord) => {
             steers.push({ provider, sessionId, command, options });
             return accepts;
@@ -112,6 +113,27 @@ test('chat.steer hands the message to the session\'s provider runtime', async ()
     assert.equal(socket.frames[0].kind, 'chat_steer_accepted');
     assert.equal(socket.frames[0].messageId, MESSAGE_ID);
     assert.equal(socket.frames[0].sessionId, SESSION_ID);
+  });
+});
+
+test('a steer over background-only work is delivered into the held run', async () => {
+  // The turn has ended but the provider still holds the process open for the
+  // session's background work: the message becomes a follow-up turn there,
+  // and the work keeps running — an ordinary send would stop it.
+  await withGateway({ accepts: true, running: false, background: true }, async ({ socket, steers }) => {
+    socket.emit('message', JSON.stringify({
+      type: 'chat.steer',
+      sessionId: SESSION_ID,
+      messageId: MESSAGE_ID,
+      content: 'status?',
+    }));
+    await settle();
+
+    assert.equal(steers.length, 1);
+    assert.equal(steers[0].command, 'status?');
+    assert.equal(socket.frames.length, 1);
+    assert.equal(socket.frames[0].kind, 'chat_steer_accepted');
+    assert.equal(socket.frames[0].messageId, MESSAGE_ID);
   });
 });
 

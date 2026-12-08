@@ -628,7 +628,12 @@ async function handleChatSteer(
   }
 
   const run = chatRunRegistry.getRun(sessionId);
-  const steered = run?.status === 'running'
+  // A session whose turn ended but whose background work still holds its
+  // process open can also take the message: it becomes a follow-up turn in
+  // that process, and the work keeps running (an ordinary send would stop it).
+  const canTakeMessage = run?.status === 'running'
+    || dependencies.runtime.hasBackgroundWork(sessionId);
+  const steered = canTakeMessage
     ? await dependencies.runtime.steer(provider, sessionId, content, {
       images: attachments.filter(isImageAttachmentDescriptor),
       files: attachments.filter((descriptor) => !isImageAttachmentDescriptor(descriptor)),
@@ -645,6 +650,13 @@ async function handleChatSteer(
       { messageId },
     );
     return;
+  }
+
+  // A held run was `completed`; the follow-up turn this message starts will
+  // end with its own `complete`, so the run must be running again for the
+  // registry to pass it through (and for `isProcessing` to say so meanwhile).
+  if (run && run.status === 'completed') {
+    chatRunRegistry.reopenRun(sessionId);
   }
 
   // Tells the sender the message is on its way into the turn. From here it is

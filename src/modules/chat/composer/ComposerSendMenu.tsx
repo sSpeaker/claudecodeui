@@ -121,16 +121,22 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
             trailing={queueShortcut ? <ShortcutHint>{queueShortcut}</ShortcutHint> : undefined}
             onSelect={() => select('queue')}
           />
-          {state === 'responding' && supportsSteering && (
+          {supportsSteering && (
             // Right under Queue: both send the message to this session, and
             // differ only in when it is read. The first row stays Queue, so a
-            // tap that lands early still does the safe thing.
+            // tap that lands early still does the safe thing. In the
+            // background state the same delivery becomes a follow-up turn in
+            // the held process, so the background work keeps running.
             <ComposerMenuItem
               disabled={!hasInput}
               isSelected={false}
               role="menuitem"
-              label={t('sendMenu.steer.label', { defaultValue: 'Steer' })}
-              description={t('sendMenu.steer.description', { defaultValue: 'Send into this turn; read at the next tool call' })}
+              label={state === 'responding'
+                ? t('sendMenu.steer.label', { defaultValue: 'Steer' })
+                : t('sendMenu.steerBackground.label', { defaultValue: 'Send now' })}
+              description={state === 'responding'
+                ? t('sendMenu.steer.description', { defaultValue: 'Send into this turn; read at the next tool call' })
+                : t('sendMenu.steerBackground.description', { defaultValue: 'Send into this session; the background work keeps running' })}
               onSelect={() => select('steer')}
             />
           )}

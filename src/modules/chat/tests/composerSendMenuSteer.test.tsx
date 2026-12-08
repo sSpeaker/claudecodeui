@@ -36,7 +36,7 @@ const open = () => {
 };
 
 const labels = (menu: HTMLElement) => Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]'))
-  .map((row) => (row.textContent ?? '').replace(/(Queue|Steer|Side question|Stop|Send anyway).*/s, '$1'));
+  .map((row) => (row.textContent ?? '').replace(/(Queue|Steer|Send now|Side question|Stop|Send anyway).*/s, '$1'));
 
 const row = (menu: HTMLElement, label: string) => {
   const found = Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]'))
@@ -66,8 +66,14 @@ test('a provider that cannot steer gets no Steer row', () => {
   assert.deepEqual(labels(open()), ['Queue', 'Side question', 'Stop']);
 });
 
-test('background-only work has no turn to steer, so the row is left out', () => {
+test('background-only work offers Send now: the message is delivered into the held run', () => {
   renderMenu('background');
+
+  assert.deepEqual(labels(open()), ['Queue', 'Send now', 'Side question', 'Send anyway']);
+});
+
+test('background-only work without steering support keeps the old rows', () => {
+  renderMenu('background', { supportsSteering: false });
 
   assert.deepEqual(labels(open()), ['Queue', 'Side question', 'Send anyway']);
 });

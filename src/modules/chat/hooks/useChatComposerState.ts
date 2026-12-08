@@ -127,7 +127,7 @@ type SubmitOptions = {
    * The send menu already answered the background-work question before
    * `submitMessage` runs, so the dialog that would ask it again never opens.
    */
-  presetBackgroundChoice?: 'queue' | 'send';
+  presetBackgroundChoice?: 'queue' | 'steer' | 'send';
   /**
    * The send menu's Steer row: while a turn runs, send the message into it
    * (read at the agent's next tool call) instead of queueing it for after.
@@ -1463,6 +1463,17 @@ export function useChatComposerState({
           askSideQuestionAndClear(targetSessionId, currentInput, submittedScope);
           return;
         }
+        if (choice === 'steer') {
+          // Delivered into the session's held process as a follow-up turn
+          // (`chat.steer`), so the background work keeps running; a plain
+          // send would supersede the process and stop it.
+          steerIntoRunningTurn({
+            content: currentInput,
+            attachments: currentAttachments,
+            uploadedAttachments,
+          }, targetSessionId, submittedScope, submittedRevision);
+          return;
+        }
         if (choice === 'queue') {
           if (queuedSubmission) {
             queuedDraftSessionRef.current = sessionKey;
@@ -1625,7 +1636,10 @@ export function useChatComposerState({
         return;
       }
       if (choice === 'steer') {
-        await handleSubmit(createFakeSubmitEvent(), undefined, { steerIntoTurn: true });
+        // While a turn is written this steers into it; over background-only
+        // work the same choice is answered inside the background block, so
+        // the dialog never opens on top of the menu's explicit pick.
+        await handleSubmit(createFakeSubmitEvent(), undefined, { steerIntoTurn: true, presetBackgroundChoice: 'steer' });
         return;
       }
       await handleSubmit(createFakeSubmitEvent(), undefined, { presetBackgroundChoice: choice });

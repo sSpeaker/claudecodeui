@@ -9,6 +9,7 @@ import { CLAUDE_PREDEFINED_MODELS } from '@/modules/providers/list/claude/claude
 import {
   listClaudeSDKBackgroundWork,
   queryClaudeSDK,
+  steerClaudeSDKSession,
   stopClaudeSDKTask,
 } from '@/modules/providers/list/claude/claude-runtime.provider.js';
 import type { NormalizedMessage, ProviderRuntimeContext } from '@/shared/types.js';
@@ -136,6 +137,50 @@ const taskNotification = (taskId: string, toolUseId: string, status: string) => 
   type: 'system', subtype: 'task_notification', session_id: NATIVE_ID, task_id: taskId, tool_use_id: toolUseId, status, summary: `Task ${taskId} ${status}`, output_file: '',
 });
 const result = () => ({ type: 'result', subtype: 'success', session_id: NATIVE_ID, result: 'launched', duration_ms: 1, num_turns: 1 });
+
+
+test('a message steered into a held run becomes a follow-up turn and keeps the hold', async () => {
+  await withRun(async ({ script, sent, done }) => {
+    // Monitor emits no task events, so the hold rests on the fallback.
+    script.emit(init());
+    script.emit(toolUse('toolu_mon', 'Monitor', { command: 'tail -f log', description: 'watch' }));
+    script.emit(result());
+    await waitFor(() => sent.some((message) => message.kind === 'complete'));
+    assert.equal(script.released(), false, 'stdin stays open for the monitor');
+
+    // The user sends a message while only background work runs: it is
+    // delivered into the held process instead of superseding it.
+    const steered = await steerClaudeSDKSession(SESSION_ID, 'how is it going?', { messageId: '11111111-1111-4111-8111-111111111111' });
+    assert.equal(steered, true, 'the held run takes the message');
+    assert.equal(script.released(), false, 'delivery does not end the hold');
+
+    // The CLI reads it from stdin (echoing it back) and runs it as a
+    // follow-up turn, whose own result reaches the client as a second
+    // `complete` — the exactly-one gate is per turn.
+    script.emit({
+      type: 'user', session_id: NATIVE_ID, isReplay: true, uuid: '11111111-1111-4111-8111-111111111111',
+      message: { role: 'user', content: [{ type: 'text', text: 'how is it going?' }] },
+    });
+    script.emit(result());
+    await waitFor(() => sent.filter((message) => message.kind === 'complete').length === 2);
+    assert.equal(script.released(), false, 'the original background work still holds the process');
+    void done;
+  });
+});
+
+test('a message steered with nothing holding the turn is refused', async () => {
+  await withRun(async ({ script, sent, done }) => {
+    // A turn with no background work: complete arrives and the process is
+    // released, so there is nothing to deliver into.
+    script.emit(init());
+    script.emit(result());
+    await waitFor(() => sent.some((message) => message.kind === 'complete') && script.released());
+
+    const steered = await steerClaudeSDKSession(SESSION_ID, 'too late');
+    assert.equal(steered, false, 'the client must send it as an ordinary turn');
+    void done;
+  });
+});
 
 test('stopping the last outstanding task releases the held process', async () => {
   await withRun(async ({ script, sent, done }) => {
